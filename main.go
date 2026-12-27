@@ -2,8 +2,9 @@ package main
 
 import (
 	"fmt"
-	"github.com/alecthomas/kong"
 	"os"
+
+	"github.com/alecthomas/kong"
 )
 
 type GlobalOptions struct {
@@ -26,6 +27,7 @@ var cli struct {
 	Login     LoginCommand       `cmd:"" name:"login" help:"create a session for further commands (requires admin console password)"`
 	Poe       PoeCommand         `cmd:"" name:"poe" help:"show POE status or change the configuration"`
 	Port      PortCommand        `cmd:"" name:"port" help:"show port status or change the configuration for a port"`
+	Vlan      VlanCommand        `cmd:"" name:"vlan" help:"show or change the 802.1Q VLAN configuration"`
 	ShowDebug DebugReportCommand `cmd:"" name:"debug-report" help:"show information from the switch communication, useful for supporting development and bug fixes"`
 }
 
