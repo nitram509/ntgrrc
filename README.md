@@ -85,6 +85,21 @@ Commands:
   port set --address=STRING --port=PORT,... [flags]
     set properties for a port number
 
+  vlan settings --address=STRING
+    show 802.1Q VLAN configuration and port PVIDs
+
+  vlan state --address=STRING [flags]
+    show or set the 802.1Q VLAN state
+
+  vlan add --address=STRING --vlan-id=INT [flags]
+    add a 802.1Q VLAN
+
+  vlan set --address=STRING --vlan-id=INT [flags]
+    set port membership for a 802.1Q VLAN
+
+  vlan pvid --address=STRING --port=PORT,... --pvid=INT [flags]
+    set the PVID for one or more ports
+
   debug-report --address=STRING [flags]
     show information from the switch communication, useful for supporting
     development and bug fixes
@@ -213,6 +228,22 @@ ntgrrc port set -p 1 --flow-control 'On' --address test
 |---------|-----------|-------|---------------|--------------|--------------|
 | 1       |           | Auto  | 16 Mbit/s     | 16 Mbit/s    | On           |
 ```
+
+### configure VLANs (802.1Q)
+
+GS308E switches support showing and changing 802.1Q VLAN configuration.
+
+```shell
+ntgrrc vlan settings --address gs308e
+ntgrrc vlan state --address gs308e --state enable
+ntgrrc vlan add --address gs308e --vlan-id 20
+ntgrrc vlan set --address gs308e --vlan-id 10 --tagged 1 --untagged 2,3,4,5,6,7
+ntgrrc vlan pvid --address gs308e --port 2,3,4,5,6,7 --pvid 10
+```
+
+In `vlan set`, ports not listed are removed from the VLAN. The switch may require a port's PVID to be changed before it can be removed from its current VLAN.
+
+> **Warning:** changing the 802.1Q state can reset the switch's VLAN configuration.
 
 ### show Power Over Ethernet (POE)
 
