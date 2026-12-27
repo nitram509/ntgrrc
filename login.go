@@ -4,13 +4,14 @@ import (
 	"crypto/md5"
 	"errors"
 	"fmt"
-	"github.com/PuerkitoBio/goquery"
-	"golang.org/x/term"
 	"io"
 	"math"
 	"net/http"
 	"strings"
 	"syscall"
+
+	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/term"
 )
 
 const FailedAttempt = "no SID cookie found in response header"
@@ -64,7 +65,7 @@ func promptForPassword(serverName string) (string, error) {
 
 func doLogin(args *GlobalOptions, host string, encryptedPwd string) error {
 	var url string
-	if isModel30x(args.model) {
+	if isModel30x(args.model) || isModel308E(args.model) {
 		url = fmt.Sprintf("http://%s/login.cgi", host)
 	} else if isModel316(args.model) {
 		url = fmt.Sprintf("http://%s/redirect.html", host)
@@ -76,7 +77,7 @@ func doLogin(args *GlobalOptions, host string, encryptedPwd string) error {
 	}
 
 	var formData string
-	if isModel30x(args.model) {
+	if isModel30x(args.model) || isModel308E(args.model) {
 		formData = "password=" + encryptedPwd
 	} else if isModel316(args.model) {
 		formData = "LoginPassword=" + encryptedPwd
@@ -96,10 +97,10 @@ func doLogin(args *GlobalOptions, host string, encryptedPwd string) error {
 	}
 
 	var token string
-	if isModel30x(args.model) {
+	if isModel30x(args.model) || isModel308E(args.model) {
 		token = getSessionToken(resp)
 		if token == FailedAttempt && resp.StatusCode == http.StatusOK {
-			return errors.New("login request returned 200 OK, but response did not contain a session token ('SID' cookie). " +
+			return errors.New("login request returned 200 OK, but response did not contain a session token ('SID' or 'GS108SID' cookie). " +
 				"this is known behaviour from the switch. please, wait some minutes and tray again later")
 		}
 	}
@@ -121,6 +122,7 @@ func doLogin(args *GlobalOptions, host string, encryptedPwd string) error {
 func checkIsLoginRequired(httpResponseBody string) bool {
 	return len(httpResponseBody) < 10 ||
 		strings.Contains(httpResponseBody, "/login.cgi") ||
+		strings.Contains(httpResponseBody, "/login.htm") ||
 		strings.Contains(httpResponseBody, "/wmi/login") ||
 		strings.Contains(httpResponseBody, "/redirect.html")
 }
@@ -129,7 +131,8 @@ func getSessionToken(resp *http.Response) string {
 	cookie := resp.Header.Get("Set-Cookie")
 	var sessionIdPrefixes = [...]string{
 		// can be extended, once GS316 will also use this pattern
-		"SID=", // GS305EPx, GS308EPx
+		"SID=",      // GS305EPx, GS308EPx
+		"GS108SID=", // GS308E
 	}
 	for _, sessionIdPrefix := range sessionIdPrefixes {
 		if strings.HasPrefix(cookie, sessionIdPrefix) {
@@ -158,7 +161,7 @@ func findGambitTokenInResponseHtml(reader io.Reader) (gambitToken string) {
 
 func getSeedValueFromSwitch(args *GlobalOptions, host string) (string, error) {
 	var url string
-	if isModel30x(args.model) {
+	if isModel30x(args.model) || isModel308E(args.model) {
 		url = fmt.Sprintf("http://%s/login.cgi", host)
 	} else if isModel316(args.model) {
 		url = fmt.Sprintf("http://%s/wmi/login", host)

@@ -26,6 +26,7 @@ func printDebugNotLoggedIn(args *GlobalOptions, host string, err error) {
 	reqUrls := []string{
 		fmt.Sprintf("http://%s/", host),
 		fmt.Sprintf("http://%s/login.cgi", host),
+		fmt.Sprintf("http://%s/login.htm", host),
 		fmt.Sprintf("http://%s/wmi/login", host),
 		fmt.Sprintf("http://%s/redirect.html", host),
 	}
@@ -44,7 +45,7 @@ func printDebugNotLoggedIn(args *GlobalOptions, host string, err error) {
 
 func printDebugLoggedIn(args *GlobalOptions, model NetgearModel, host string) {
 	var reqUrls []string
-	if !isModel30x(model) {
+	if isModel316(model) {
 		reqUrls = append(reqUrls,
 			// GS316xx
 			fmt.Sprintf("http://%s/iss/specific/poe.html", host),
@@ -56,13 +57,21 @@ func printDebugLoggedIn(args *GlobalOptions, model NetgearModel, host string) {
 			fmt.Sprintf("http://%s/iss/specific/homepage.html", host),
 		)
 	}
-	if !isModel316(model) {
+	if isModel30x(model) {
 		reqUrls = append(reqUrls,
 			// GS30xxx
 			fmt.Sprintf("http://%s/getPoePortStatus.cgi", host),
 			fmt.Sprintf("http://%s/PoEPortConfig.cgi", host),
 			fmt.Sprintf("http://%s/port_status.cgi", host),
 			fmt.Sprintf("http://%s/dashboard.cgi", host),
+		)
+	}
+	if isModel308E(model) {
+		reqUrls = append(reqUrls,
+			// GS308E
+			fmt.Sprintf("http://%s/switch_info.htm", host),
+			fmt.Sprintf("http://%s/status.htm", host),
+			fmt.Sprintf("http://%s/rateLimit.htm", host),
 		)
 	}
 	if len(reqUrls) > 0 {

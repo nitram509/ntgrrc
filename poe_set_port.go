@@ -3,12 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
-	"github.com/PuerkitoBio/goquery"
 	"io"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/PuerkitoBio/goquery"
 )
 
 type PoeSettingKey string
@@ -55,6 +56,9 @@ func (poe *PoeSetConfigCommand) Run(args *GlobalOptions) error {
 	}
 	if isModel316(model) {
 		return poe.runPoeSetConfigGs316(args)
+	}
+	if isModel308E(model) {
+		return errors.New("PoE is not supported by model GS308E")
 	}
 
 	panic(fmt.Sprintf("model %s not supported", model))

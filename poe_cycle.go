@@ -31,6 +31,9 @@ func (poe *PoeCyclePowerCommand) Run(args *GlobalOptions) error {
 	if isModel316(model) {
 		return poe.cyclePowerGs316EPx(args)
 	}
+	if isModel308E(model) {
+		return errors.New("PoE is not supported by model GS308E")
+	}
 	panic("model not supported")
 }
 

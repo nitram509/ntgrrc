@@ -3,10 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"github.com/PuerkitoBio/goquery"
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/PuerkitoBio/goquery"
 )
 
 type PortCommand struct {
@@ -31,6 +32,10 @@ func requestPortSettings(args *GlobalOptions, host string) (portSettings []PortS
 	model, _, err := readTokenAndModel2GlobalOptions(args, host)
 	if err != nil {
 		return portSettings, hash, err
+	}
+
+	if isModel308E(model) {
+		return requestPortSettingsGs308E(args, host)
 	}
 
 	var requestUrl string
@@ -74,19 +79,19 @@ func prettyPrintPortSettings(model NetgearModel, format OutputFormat, settings [
 		var row []string
 		row = append(row, fmt.Sprintf("%d", setting.Index))
 		row = append(row, setting.Name)
-		if isModel30x(model) {
+		if isModel30x(model) || isModel308E(model) {
 			setting.Speed = bidiMapLookup(setting.Speed, portSpeedMap)
 		}
 		row = append(row, setting.Speed)
-		if isModel30x(model) {
+		if isModel30x(model) || isModel308E(model) {
 			setting.IngressRateLimit = bidiMapLookup(setting.IngressRateLimit, portRateLimitMap)
 		}
 		row = append(row, setting.IngressRateLimit)
-		if isModel30x(model) {
+		if isModel30x(model) || isModel308E(model) {
 			setting.EgressRateLimit = bidiMapLookup(setting.EgressRateLimit, portRateLimitMap)
 		}
 		row = append(row, setting.EgressRateLimit)
-		if isModel30x(model) {
+		if isModel30x(model) || isModel308E(model) {
 			setting.FlowControl = bidiMapLookup(setting.FlowControl, portFlowControlMap)
 		}
 		row = append(row, setting.FlowControl)
@@ -113,6 +118,111 @@ func findPortSettingsInHtml(model NetgearModel, reader io.Reader) ([]PortSetting
 		return findPortSettingsInGs316EPxHtml(reader)
 	}
 	panic("model not supported")
+}
+
+func requestPortSettingsGs308E(args *GlobalOptions, host string) (portSettings []PortSetting, hash string, err error) {
+	statusPage, err := requestPage(args, host, fmt.Sprintf("http://%s/status.htm", host))
+	if err != nil {
+		return nil, "", err
+	}
+	if checkIsLoginRequired(statusPage) {
+		return nil, "", errors.New("no content. please, (re-)login first")
+	}
+	hash, err = findHashInHtml(GS308E, strings.NewReader(statusPage))
+	if err != nil {
+		return nil, "", err
+	}
+
+	rateLimitPage, err := requestPage(args, host, fmt.Sprintf("http://%s/rateLimit.htm", host))
+	if err != nil {
+		return nil, "", err
+	}
+	if checkIsLoginRequired(rateLimitPage) {
+		return nil, "", errors.New("no content. please, (re-)login first")
+	}
+
+	portSettings, err = findPortSettingsInGs308EHtml(strings.NewReader(statusPage), strings.NewReader(rateLimitPage))
+	if err != nil {
+		return nil, "", err
+	}
+	return portSettings, hash, nil
+}
+
+func findPortSettingsInGs308EHtml(statusReader io.Reader, rateLimitReader io.Reader) ([]PortSetting, error) {
+	ports, err := findPortSettingsInGs308EStatusHtml(statusReader)
+	if err != nil {
+		return nil, err
+	}
+	rateLimits, err := findRateLimitsInGs308EHtml(rateLimitReader)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ports {
+		if limits, ok := rateLimits[ports[i].Index]; ok {
+			ports[i].IngressRateLimit = limits[0]
+			ports[i].EgressRateLimit = limits[1]
+		}
+	}
+	return ports, nil
+}
+
+func findPortSettingsInGs308EStatusHtml(reader io.Reader) (ports []PortSetting, err error) {
+	doc, err := goquery.NewDocumentFromReader(reader)
+	if err != nil {
+		return ports, err
+	}
+
+	doc.Find("tr.portID").Each(func(i int, row *goquery.Selection) {
+		cells := row.Find("td")
+		if cells.Length() < 6 {
+			return
+		}
+		portConfig := PortSetting{}
+		portConfig.Index = parseInt8FromGs308eCell(cells.Eq(1))
+		portConfig.PortStatus = strings.TrimSpace(cells.Eq(2).Text())
+		portConfig.Speed = getGs308eHiddenValue(cells.Eq(3))
+		portConfig.LinkSpeed = strings.TrimSpace(cells.Eq(4).Text())
+		portConfig.FlowControl = getGs308eHiddenValue(cells.Eq(5))
+		ports = append(ports, portConfig)
+	})
+
+	return ports, nil
+}
+
+func findRateLimitsInGs308EHtml(reader io.Reader) (map[int8][2]string, error) {
+	doc, err := goquery.NewDocumentFromReader(reader)
+	if err != nil {
+		return nil, err
+	}
+
+	rateLimits := make(map[int8][2]string)
+	doc.Find("tr.portID").Each(func(i int, row *goquery.Selection) {
+		cells := row.Find("td")
+		if cells.Length() < 4 {
+			return
+		}
+		portIndex := parseInt8FromGs308eCell(cells.Eq(1))
+		rateLimits[portIndex] = [2]string{
+			getGs308eHiddenValue(cells.Eq(2)),
+			getGs308eHiddenValue(cells.Eq(3)),
+		}
+	})
+
+	return rateLimits, nil
+}
+
+func parseInt8FromGs308eCell(cell *goquery.Selection) int8 {
+	value := getGs308eHiddenValue(cell)
+	if value == "" {
+		value = strings.TrimSpace(cell.Text())
+	}
+	parsed, _ := strconv.ParseInt(value, 10, 8)
+	return int8(parsed)
+}
+
+func getGs308eHiddenValue(cell *goquery.Selection) string {
+	value, _ := cell.Find("input[type=hidden]").First().Attr("value")
+	return strings.TrimSpace(value)
 }
 
 func findPortSettingsInGs30xEPxHtml(reader io.Reader) (ports []PortSetting, err error) {

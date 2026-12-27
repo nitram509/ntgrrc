@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 func requestPage(args *GlobalOptions, host string, url string) (string, error) {
@@ -41,13 +42,15 @@ func doHttpRequestAndReadResponse(args *GlobalOptions, httpMethod string, host s
 
 	if isModel30x(model) {
 		req.Header.Set("Cookie", "SID="+token)
+	} else if isModel308E(model) {
+		req.Header.Set("Cookie", "GS108SID="+token)
 	} else if isModel316(model) {
 		req.Header.Set("Cookie", "gambitCookie="+token)
 	} else {
 		panic("model not supported")
 	}
 
-	client := &http.Client{}
+	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
@@ -70,7 +73,7 @@ func doUnauthenticatedHttpRequestAndReadResponse(args *GlobalOptions, httpMethod
 		return "", err
 	}
 
-	client := &http.Client{}
+	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err

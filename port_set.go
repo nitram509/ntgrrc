@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type PortSettingKey string
@@ -58,6 +59,9 @@ func (portSet *PortSetCommand) Run(args *GlobalOptions) error {
 	}
 	if isModel316(model) {
 		return portSet.runPortSetGs316EPx(args)
+	}
+	if isModel308E(model) {
+		return portSet.runPortSetGs308E(args)
 	}
 	panic(fmt.Sprintf("model '%s' not supported", model))
 }
@@ -138,6 +142,219 @@ func (portSet *PortSetCommand) runPortSetGs30xEPx(args *GlobalOptions) error {
 	prettyPrintPortSettings(args.model, args.OutputFormat, changedPorts)
 
 	return err
+}
+
+type gs308ePortUpdate struct {
+	index            int8
+	speed            string
+	flowControl      string
+	ingressRateLimit string
+	egressRateLimit  string
+}
+
+type gs308eStatusGroup struct {
+	speed       string
+	flowControl string
+	ports       []int8
+}
+
+type gs308eRateLimitGroup struct {
+	ingressRate string
+	egressRate  string
+	ports       []int8
+}
+
+func (portSet *PortSetCommand) runPortSetGs308E(args *GlobalOptions) error {
+	if portSet.Name != nil {
+		return errors.New("port names are not supported on model GS308E")
+	}
+
+	settings, statusHash, err := requestPortSettings(args, portSet.Address)
+	if err != nil {
+		return err
+	}
+
+	var updates []gs308ePortUpdate
+	for _, switchPort := range portSet.Ports {
+		if switchPort > len(settings) || switchPort < 1 {
+			return errors.New(fmt.Sprintf("given port id %d, doesn't fit in range 1..%d", switchPort, len(settings)))
+		}
+
+		portSetting := settings[switchPort-1]
+
+		speed, err := comparePortSettings(Speed, portSetting.Speed, portSet.Speed)
+		if err != nil {
+			return err
+		}
+		flowControl, err := comparePortSettings(FlowControl, portSetting.FlowControl, portSet.FlowControl)
+		if err != nil {
+			return err
+		}
+		ingressRateLimit, err := comparePortSettings(IngressRateLimit, portSetting.IngressRateLimit, portSet.IngressRateLimit)
+		if err != nil {
+			return err
+		}
+		egressRateLimit, err := comparePortSettings(EgressRateLimit, portSetting.EgressRateLimit, portSet.EgressRateLimit)
+		if err != nil {
+			return err
+		}
+
+		updates = append(updates, gs308ePortUpdate{
+			index:            portSetting.Index,
+			speed:            speed,
+			flowControl:      flowControl,
+			ingressRateLimit: ingressRateLimit,
+			egressRateLimit:  egressRateLimit,
+		})
+	}
+
+	if portSet.Speed != "" || portSet.FlowControl != "" {
+		if err := postGs308eStatusUpdates(args, portSet.Address, statusHash, updates); err != nil {
+			return err
+		}
+	}
+
+	if portSet.IngressRateLimit != "" || portSet.EgressRateLimit != "" {
+		if err := postGs308eRateLimitUpdates(args, portSet.Address, updates); err != nil {
+			return err
+		}
+	}
+
+	settings, _, err = requestPortSettings(args, portSet.Address)
+	if err != nil {
+		return err
+	}
+
+	changedPorts := collectChangedPortConfiguration(portSet.Ports, settings)
+	prettyPrintPortSettings(args.model, args.OutputFormat, changedPorts)
+
+	return err
+}
+
+func postGs308eStatusUpdates(args *GlobalOptions, host string, hash string, updates []gs308ePortUpdate) error {
+	var groups []gs308eStatusGroup
+	for _, update := range updates {
+		found := false
+		for i := range groups {
+			if groups[i].speed == update.speed && groups[i].flowControl == update.flowControl {
+				groups[i].ports = append(groups[i].ports, update.index)
+				found = true
+				break
+			}
+		}
+		if !found {
+			groups = append(groups, gs308eStatusGroup{
+				speed:       update.speed,
+				flowControl: update.flowControl,
+				ports:       []int8{update.index},
+			})
+		}
+	}
+
+	for _, group := range groups {
+		form := url.Values{
+			"checkALL":     {"notchecked"},
+			"hash":         {hash},
+			"SPEED":        {group.speed},
+			"FLOW_CONTROL": {group.flowControl},
+		}
+		for _, portIndex := range group.ports {
+			form.Add(fmt.Sprintf("port%d", portIndex), "checked")
+		}
+		result, err := postPage(args, host, fmt.Sprintf("http://%s/status.cgi", host), form.Encode())
+		if err != nil {
+			return err
+		}
+		if err = checkGs308EUpdateResult(result); err != nil {
+			return err
+		}
+		if err = waitForGs308eStatusUpdate(args, host); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func postGs308eRateLimitUpdates(args *GlobalOptions, host string, updates []gs308ePortUpdate) error {
+	rateLimitPage, err := requestPage(args, host, fmt.Sprintf("http://%s/rateLimit.htm", host))
+	if err != nil {
+		return err
+	}
+	if checkIsLoginRequired(rateLimitPage) {
+		return errors.New("no content. please, (re-)login first")
+	}
+	rateLimitHash, err := findHashInHtml(GS308E, strings.NewReader(rateLimitPage))
+	if err != nil {
+		return err
+	}
+
+	var groups []gs308eRateLimitGroup
+	for _, update := range updates {
+		found := false
+		for i := range groups {
+			if groups[i].ingressRate == update.ingressRateLimit && groups[i].egressRate == update.egressRateLimit {
+				groups[i].ports = append(groups[i].ports, update.index)
+				found = true
+				break
+			}
+		}
+		if !found {
+			groups = append(groups, gs308eRateLimitGroup{
+				ingressRate: update.ingressRateLimit,
+				egressRate:  update.egressRateLimit,
+				ports:       []int8{update.index},
+			})
+		}
+	}
+
+	for _, group := range groups {
+		form := url.Values{
+			"checkALL":    {"notchecked"},
+			"hash":        {rateLimitHash},
+			"IngressRate": {group.ingressRate},
+			"EgressRate":  {group.egressRate},
+		}
+		for _, portIndex := range group.ports {
+			form.Add(fmt.Sprintf("port%d", portIndex), "checked")
+		}
+		result, err := postPage(args, host, fmt.Sprintf("http://%s/rateLimit.cgi", host), form.Encode())
+		if err != nil {
+			return err
+		}
+		if err = checkGs308EUpdateResult(result); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func waitForGs308eStatusUpdate(args *GlobalOptions, host string) error {
+	// The switch applies status changes asynchronously and its UI reloads after 6 seconds.
+	time.Sleep(6 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		statusPage, err := requestPage(args, host, fmt.Sprintf("http://%s/status.htm", host))
+		if err == nil && !checkIsLoginRequired(statusPage) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			if err != nil {
+				return err
+			}
+			return errors.New("timeout waiting for the switch to respond after applying status settings")
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+func checkGs308EUpdateResult(result string) error {
+	if checkIsLoginRequired(result) {
+		return errors.New("session expired or login required. please, (re-)login first")
+	}
+	if !strings.Contains(result, "<html") && !strings.Contains(result, "SUCCESS") {
+		return errors.New(result)
+	}
+	return nil
 }
 
 func (portSet *PortSetCommand) runPortSetGs316EPx(args *GlobalOptions) (err error) {

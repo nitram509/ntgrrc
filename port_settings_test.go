@@ -1,11 +1,12 @@
 package main
 
 import (
+	"strings"
+	"testing"
+
 	"github.com/corbym/gocrest/has"
 	"github.com/corbym/gocrest/is"
 	"github.com/corbym/gocrest/then"
-	"strings"
-	"testing"
 )
 
 func TestFindPortSettingsInHtml(t *testing.T) {
@@ -67,4 +68,23 @@ func TestFindPortSettingsInHtml(t *testing.T) {
 		})
 	}
 
+}
+
+func TestFindPortSettingsInGs308eHtml(t *testing.T) {
+	ports, err := findPortSettingsInGs308EHtml(
+		strings.NewReader(loadTestFile("GS308E", "status.htm")),
+		strings.NewReader(loadTestFile("GS308E", "rateLimit.htm")),
+	)
+
+	then.AssertThat(t, err, is.Nil())
+	then.AssertThat(t, ports, has.Length[PortSetting](8))
+	setting := ports[0]
+	then.AssertThat(t, setting.Index, is.EqualTo(int8(1)))
+	then.AssertThat(t, setting.Name, is.EqualTo(""))
+	then.AssertThat(t, setting.Speed, is.EqualTo("1"))
+	then.AssertThat(t, setting.IngressRateLimit, is.EqualTo("1"))
+	then.AssertThat(t, setting.EgressRateLimit, is.EqualTo("1"))
+	then.AssertThat(t, setting.FlowControl, is.EqualTo("2"))
+	then.AssertThat(t, setting.LinkSpeed, is.EqualTo("1000M"))
+	then.AssertThat(t, setting.PortStatus, is.EqualTo("Up"))
 }
