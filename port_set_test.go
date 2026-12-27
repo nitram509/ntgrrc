@@ -15,6 +15,13 @@ func TestFindHashInPortHtml(t *testing.T) {
 	then.AssertThat(t, hash, is.EqualTo("4f11f5d64ef3fd75a92a9f2ad1de3060"))
 }
 
+func TestFindHashInGs308eHtml(t *testing.T) {
+	hash, err := findHashInHtml(GS308E, strings.NewReader(loadTestFile("GS308E", "status.htm")))
+
+	then.AssertThat(t, err, is.Nil())
+	then.AssertThat(t, hash, is.EqualTo("31144"))
+}
+
 func TestComparePortSettingsUnknown(t *testing.T) {
 
 	for _, setting := range []PortSettingKey{Speed, IngressRateLimit, EgressRateLimit, FlowControl} {

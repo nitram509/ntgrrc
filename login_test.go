@@ -1,12 +1,14 @@
 package main
 
 import (
-	"github.com/corbym/gocrest/is"
-	"github.com/corbym/gocrest/then"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/corbym/gocrest/is"
+	"github.com/corbym/gocrest/then"
 )
 
 func TestGetSeedValueFromLogin(t *testing.T) {
@@ -29,6 +31,11 @@ func TestGetSeedValueFromLogin(t *testing.T) {
 			model:        "GS316EP",
 			fileName:     "login.html",
 			expectedSeed: "885340480",
+		},
+		{
+			model:        "GS308E",
+			fileName:     "login.cgi.html",
+			expectedSeed: "667700233",
 		},
 	}
 	for _, test := range tests {
@@ -53,6 +60,13 @@ func TestFindGambitTokenInResponseHtml(t *testing.T) {
 	gambit := findGambitTokenInResponseHtml(strings.NewReader(html))
 
 	then.AssertThat(t, gambit, is.EqualTo("chpbfghbcadbaamekjof"))
+}
+
+func TestGetSessionTokenForGs308e(t *testing.T) {
+	resp := &http.Response{Header: http.Header{"Set-Cookie": []string{"GS108SID=abc123; path=/;HttpOnly"}}}
+	token := getSessionToken(resp)
+
+	then.AssertThat(t, token, is.EqualTo("abc123"))
 }
 
 func loadTestFile(model string, fileName string) string {

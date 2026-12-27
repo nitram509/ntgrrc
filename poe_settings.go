@@ -109,6 +109,9 @@ func asTextPortPower(portPwr bool) string {
 }
 
 func requestPoePortConfigPage(args *GlobalOptions, host string) (string, error) {
+	if isModel308E(args.model) {
+		return "", errors.New("PoE is not supported by model GS308E")
+	}
 	if isModel30x(args.model) {
 		url := fmt.Sprintf("http://%s/PoEPortConfig.cgi", host)
 		return requestPage(args, host, url)
@@ -121,6 +124,9 @@ func requestPoePortConfigPage(args *GlobalOptions, host string) (string, error) 
 }
 
 func findPoePortConfInHtml(model NetgearModel, reader io.Reader) ([]PoePortSetting, error) {
+	if isModel308E(model) {
+		return nil, errors.New("PoE is not supported by model GS308E")
+	}
 	if isModel30x(model) {
 		return findPortPortConfInHtmlGs30x(reader)
 	}

@@ -3,10 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"github.com/PuerkitoBio/goquery"
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/PuerkitoBio/goquery"
 )
 
 type PoePortStatus struct {
@@ -89,6 +90,9 @@ func requestPoePortStatusPage(args *GlobalOptions, host string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	if isModel308E(model) {
+		return "", errors.New("PoE is not supported by model GS308E")
+	}
 	if isModel30x(model) {
 		url := fmt.Sprintf("http://%s/getPoePortStatus.cgi", host)
 		return requestPage(args, host, url)
@@ -101,6 +105,9 @@ func requestPoePortStatusPage(args *GlobalOptions, host string) (string, error) 
 }
 
 func findPortStatusInHtml(model NetgearModel, reader io.Reader) ([]PoePortStatus, error) {
+	if isModel308E(model) {
+		return nil, errors.New("PoE is not supported by model GS308E")
+	}
 	if isModel30x(model) {
 		return findPortStatusInGs30xEPxHtml(reader)
 	}
