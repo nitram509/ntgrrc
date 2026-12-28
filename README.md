@@ -91,13 +91,13 @@ Commands:
   vlan state --address=STRING [flags]
     show or set the 802.1Q VLAN state
 
-  vlan add --address=STRING --vlan-id=INT [flags]
+  vlan add --address=STRING --vlan-id=INT
     add a 802.1Q VLAN
 
   vlan set --address=STRING --vlan-id=INT [flags]
     set port membership for a 802.1Q VLAN
 
-  vlan pvid --address=STRING --port=PORT,... --pvid=INT [flags]
+  vlan pvid --address=STRING --port=PORT,... --pvid=INT
     set the PVID for one or more ports
 
   debug-report --address=STRING [flags]
